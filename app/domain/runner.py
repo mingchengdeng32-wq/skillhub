@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from app.domain.case import EvalCase
 from app.domain.errors import GatewayError, SkillSpecError
 from app.domain.gateway import ModelGateway
-from app.domain.spec import ModelConfig, SkillSpec, fill_template
+from app.domain.spec import ModelConfig, SkillSpec, SkillType, fill_template
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,11 @@ class LocalReplayRunner:
     def execute(self, spec: SkillSpec | None, case: EvalCase, cfg: ModelConfig) -> CaseExecution:
         if spec is None:
             return CaseExecution(case_id=case.id, error="spec_required")
+        # Phase 1 仅支持 prompt 类平台内重放，workflow 走清单导出轨道，须显式拒绝
+        if spec.skill_type != SkillType.PROMPT:
+            return CaseExecution(
+                case_id=case.id, error=f"unsupported_skill_type:{spec.skill_type.value}"
+            )
         try:
             prompt = self._fill(spec, case)
         except SkillSpecError as e:
