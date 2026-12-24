@@ -106,6 +106,19 @@ class EvalRepo:
             " ORDER BY r.id DESC"
         ).fetchall()
 
+    def list_completed_runs(self) -> list[sqlite3.Row]:
+        """对比页数据源：全部 completed run（新→旧），联表带出标签字段"""
+        return self.conn.execute(
+            "SELECT r.*, s.name AS skill_name, sv.version_no AS skill_version_no,"
+            " d.name AS dataset_name"
+            " FROM runs r"
+            " JOIN skill_versions sv ON sv.id = r.skill_version_id"
+            " JOIN skills s ON s.id = sv.skill_id"
+            " JOIN datasets d ON d.id = r.dataset_id"
+            " WHERE r.status = 'completed'"
+            " ORDER BY r.id DESC"
+        ).fetchall()
+
     def get_run_case(self, run_id: int, seq: int) -> sqlite3.Row | None:
         """按 run + 快照序号取单条用例记录（复现片段用），不存在返回 None"""
         return self.conn.execute(

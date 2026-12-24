@@ -1,0 +1,27 @@
+{# 对比分析页：两侧 completed run 下拉（HTMX 提交局部渲染进 #compare-result） #}
+{% extends "base.html" %}
+{% block content %}
+<h1>对比分析</h1>
+{% if not options %}
+<p>还没有已完成的评测记录，去<a href="/">跑评测页</a>发起一次。</p>
+{% else %}
+<form>
+  <label>基线侧（a）
+    <select name="a">
+      {% for o in options %}
+      <option value="{{ o.id }}"{% if o.selected_a %} selected{% endif %}>{{ o.label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <label>当前侧（b）
+    <select name="b">
+      {% for o in options %}
+      <option value="{{ o.id }}"{% if o.selected_b %} selected{% endif %}>{{ o.label }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <button type="button" hx-post="/compare/view" hx-target="#compare-result" hx-swap="innerHTML">开始对比</button>
+</form>
+<div id="compare-result"></div>
+{% endif %}
+{% endblock %}
