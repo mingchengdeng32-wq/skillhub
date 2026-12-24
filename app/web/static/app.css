@@ -41,3 +41,6 @@
   font-size: 0.85em;
 }
 .annotation-badge.warn { background: #fff8c5; }
+
+/* 灰徽标：中断 run 的未裁判用例（未执行），区别于失败的红徽标 */
+.muted { color: #6e7781; }

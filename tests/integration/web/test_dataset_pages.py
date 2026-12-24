@@ -69,6 +69,21 @@ def test_bad_context_json_shows_error(client):
     assert "JSON" in resp.text  # 页面回显错误提示
 
 
+def test_export_unknown_dataset_returns_404(client):
+    """导出不存在的数据集：LookupError 显式映射 404，不得 500"""
+    resp = client.get("/datasets/999/export.yaml")
+    assert resp.status_code == 404
+
+
+def test_import_unknown_dataset_returns_404(client):
+    """导入到不存在的数据集：前置存在性校验 404，不得 IntegrityError 500"""
+    resp = client.post(
+        "/datasets/999/import",
+        files={"file": ("cases.yaml", b"- id: c1\n  input_text: x\n", "text/yaml")},
+    )
+    assert resp.status_code == 404
+
+
 def test_threshold_out_of_range_shows_error(client):
     ds = _create_dataset(client)
     resp = _add_case_form(client, ds, threshold="1.5")

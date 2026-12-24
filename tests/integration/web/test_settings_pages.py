@@ -50,6 +50,21 @@ def test_login_wrong_password_stays_on_login_page(client):
     assert "密码" in resp.text and "网关配置" not in resp.text
 
 
+def test_login_sets_hardened_cookie_flags(client):
+    """登录 cookie 必须带 HttpOnly + SameSite=Lax，防 XSS 窃取与会话跨站携带"""
+    client.post("/settings/password", data={"password": "pw-123"})
+    anon = TestClient(client.app)
+    resp = anon.post("/settings/login", data={"password": "pw-123"},
+                     follow_redirects=False)
+    assert resp.status_code == 302
+    set_cookie = resp.headers["set-cookie"].lower()
+    assert "httponly" in set_cookie
+    assert "samesite=lax" in set_cookie
+    # cookie 生效：携带后已登录页正常渲染
+    assert anon.get("/settings").status_code == 200
+    assert "网关配置" in anon.get("/settings").text
+
+
 def test_connectivity_test_success(client, monkeypatch):
     from app.web.gateway_http import HttpGateway
 

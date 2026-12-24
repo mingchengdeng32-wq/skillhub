@@ -43,6 +43,13 @@ class DatasetRepo:
             """
         ).fetchall()
 
+    def dataset_name(self, dataset_id: int) -> str | None:
+        """按主键取数据集名（报告页摘要条用），不存在返回 None"""
+        row = self.conn.execute(
+            "SELECT name FROM datasets WHERE id=?", (dataset_id,)
+        ).fetchone()
+        return str(row["name"]) if row is not None else None
+
     def add_case(
         self,
         dataset_id: int,

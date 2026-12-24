@@ -96,7 +96,8 @@ def build_router(deps: Deps) -> APIRouter:
         if not svc.verify_password(password):
             return _login_response(request, "密码错误")
         resp = RedirectResponse("/settings", status_code=302)
-        resp.set_cookie(_COOKIE_NAME, _serializer().dumps("1"))
+        resp.set_cookie(_COOKIE_NAME, _serializer().dumps("1"),
+                        httponly=True, samesite="lax")
         return resp
 
     @router.post("/settings/password")
@@ -106,7 +107,8 @@ def build_router(deps: Deps) -> APIRouter:
             return RedirectResponse("/settings", status_code=302)
         svc.set_password(password)
         resp = RedirectResponse("/settings", status_code=302)
-        resp.set_cookie(_COOKIE_NAME, _serializer().dumps("1"))
+        resp.set_cookie(_COOKIE_NAME, _serializer().dumps("1"),
+                        httponly=True, samesite="lax")
         return resp
 
     @router.post("/settings", response_model=None)

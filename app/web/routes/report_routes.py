@@ -28,7 +28,20 @@ _STATE_LABELS: dict[str, tuple[str, str]] = {
     "passed": ("通过", "ok"),
     "failed": ("未通过", "bad"),
     "error": ("执行出错", "warn"),
+    "not_executed": ("未执行", "muted"),
 }
+
+
+def pass_rate_display(eval_report: dict, errored: int) -> float | None:
+    """展示口径通过率：剔除出错条后重算（spec §5），出错条不计入分母
+
+    列表页与详情页共用此口径，stored pass_rate（分母含出错条）不得直接渲染。
+    无报告或分母为空（全部出错/无条数）时返回 None，模板渲染 "-"。
+    """
+    denominator = int(eval_report.get("total_cases", 0)) - int(errored)
+    if not eval_report or denominator <= 0:
+        return None
+    return round(int(eval_report.get("passed_cases", 0)) / denominator, 4)
 
 
 def classify(judge: dict, exec_raw: dict) -> str:
@@ -84,6 +97,8 @@ def build_router(deps: Deps) -> APIRouter:
             report = _report_of(run)
             label, css = _run_conclusion(str(run["status"]), report)
             eval_report = (report or {}).get("eval_report") or {}
+            # 展示口径对齐 run_summary()/spec §5：与详情页共用 pass_rate_display，
+            # 出错条不计入分母，stored pass_rate（含出错条）不直接上列表页
             rows.append(
                 {
                     "run_id": run["id"],
@@ -91,7 +106,7 @@ def build_router(deps: Deps) -> APIRouter:
                     "skill_label": f"{run['skill_name']} v{run['skill_version_no']}",
                     "dataset_name": run["dataset_name"],
                     "total_score": eval_report.get("total_score"),
-                    "pass_rate": eval_report.get("pass_rate"),
+                    "pass_rate": pass_rate_display(eval_report, (report or {}).get("errored", 0)),
                     "label": label,
                     "label_css": css,
                 }
@@ -109,9 +124,7 @@ def build_router(deps: Deps) -> APIRouter:
             raise HTTPException(status_code=404, detail="run not found") from None
         report = _report_of(run)
         skill_row = repo.get_skill_by_version(int(run["skill_version_id"]))
-        dataset = repo.conn.execute(
-            "SELECT name FROM datasets WHERE id=?", (run["dataset_id"],)
-        ).fetchone()
+        dataset_name = ds_repo.dataset_name(int(run["dataset_id"]))
         # 基线信息：有基线显示「基线：name vN」，首跑显示「首次运行」
         baseline_label = "首次运行"
         if run["baseline_run_id"] is not None:
@@ -120,14 +133,8 @@ def build_router(deps: Deps) -> APIRouter:
             baseline_label = f"基线：{b_skill['name']} v{b_skill['version_no']}"
         eval_report = (report or {}).get("eval_report") or {}
         errored = (report or {}).get("errored", 0)
-        # 展示口径对齐 run_summary()/spec §5：执行出错条不计入通过率分母，
-        # 重新计算百分比，避免 stored pass_rate（含出错条）与分式 1/(N-errored) 自相矛盾
-        denominator = int(eval_report.get("total_cases", 0)) - int(errored)
-        pass_rate_display = (
-            round(int(eval_report.get("passed_cases", 0)) / denominator, 4)
-            if report and denominator > 0
-            else None
-       )
+        # 展示口径对齐 run_summary()/spec §5：执行出错条不计入通过率分母（共享 pass_rate_display）
+        pass_rate = pass_rate_display(eval_report, errored)
         regression = (report or {}).get("regression") if report else None
         ab_delta = (report or {}).get("ab_delta") or {}
         cases = []
@@ -139,6 +146,10 @@ def build_router(deps: Deps) -> APIRouter:
             snapshot = json.loads(row["case_snapshot"])
             case_info = snapshot.get("case") or {}
             state = classify(judge, exec_raw)
+            if row["skill_judge"] == "{}":
+                # 中断 run 的未裁判用例标灰「未执行」：判 `{}` 表示裁判从未写入，
+                # 不得按未通过标红（红徽标意味着失败结论，中断并未产生结论）
+                state = "not_executed"
             label, css = _STATE_LABELS[state]
             cases.append(
                 {
@@ -178,9 +189,9 @@ def build_router(deps: Deps) -> APIRouter:
                 "regression": regression,
                 "ab_delta": ab_delta,
                 "errored": errored,
-                "pass_rate_display": pass_rate_display,
+                "pass_rate_display": pass_rate,
                 "skill_label": f"{skill_row['name']} v{skill_row['version_no']}",
-                "dataset_name": dataset["name"] if dataset else "-",
+                "dataset_name": dataset_name or "-",
                 "baseline_label": baseline_label,
                 "finished_at": run["finished_at"],
                 "cases": cases,

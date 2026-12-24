@@ -36,16 +36,30 @@ def build_router(deps: Deps) -> APIRouter:
     @router.post("/eval/start")
     async def eval_start(
         request: Request,
-        skill_version_id: int = Form(...),
-        dataset_id: int = Form(...),
+        skill_version_id: str = Form(""),
+        dataset_id: str = Form(""),
     ) -> HTMLResponse:
         """发起评测：成功返回带轮询属性的进度区（含首轮片段）；失败渲染错误片段（200）
 
         必须为 async：sync 路由会被 FastAPI 丢进线程池执行，
         线程内没有运行中的事件循环，asyncio.create_task 的后台任务永远不会被调度。
+        下拉框允许缺省提交（空库时两框皆空）：空值渲染中文提示片段（200），
+        不得让 Form(...) 必填校验把 422 裸 JSON 糊进 HTMX 目标区。
         """
+        # 空库/未选择：任一为空即提示，不进入服务层
+        if not skill_version_id.strip() or not dataset_id.strip():
+            return deps.templates.TemplateResponse(
+                request, "progress_frag.html",
+                {"error": "请先选择 skill 和数据集"},
+            )
         try:
-            run_id = svc.start_run(skill_version_id, dataset_id)
+            run_id = svc.start_run(int(skill_version_id), int(dataset_id))
+        except ValueError:
+            # 非数字 id（手改表单）同样回落为选择提示，而非 422/500
+            return deps.templates.TemplateResponse(
+                request, "progress_frag.html",
+                {"error": "请先选择 skill 和数据集"},
+            )
         except AlreadyRunningError as e:
             return deps.templates.TemplateResponse(
                 request, "progress_frag.html", {"error": str(e)}

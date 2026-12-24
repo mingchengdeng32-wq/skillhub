@@ -109,6 +109,18 @@ def test_start_validation_error_renders_fragment(tmp_path, monkeypatch):
         assert "不存在" in r.text or "not found" in r.text
 
 
+def test_start_empty_selection_renders_hint_fragment(tmp_path, monkeypatch):
+    """空库下拉框提交空值：不得 422 裸 JSON，渲染错误片段并提示先选择"""
+    client, _ = _client_with_env(tmp_path, monkeypatch)
+    with client:
+        r = client.post(
+            "/eval/start",
+            data={"skill_version_id": "", "dataset_id": ""},
+        )
+        assert r.status_code == 200
+        assert "请先选择 skill 和数据集" in r.text
+
+
 def test_progress_of_interrupted_run(tmp_path, monkeypatch):
     client, env = _client_with_env(tmp_path, monkeypatch)
     run_id = env.svc.repo.create_run(env.skill_version_id, env.dataset_id, None)

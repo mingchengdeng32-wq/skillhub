@@ -211,6 +211,11 @@ def build_router(deps: Deps) -> APIRouter:
 
     @router.post("/datasets/{dataset_id}/import")
     async def import_yaml(request: Request, dataset_id: int, file: UploadFile) -> RedirectResponse:
+        # 前置存在性校验：数据集不存在返回 404，避免 add_case 外键 IntegrityError 冒成 500
+        try:
+            repo.get_dataset(dataset_id)
+        except LookupError:
+            raise HTTPException(status_code=404, detail="dataset not found") from None
         raw = await file.read()
         result = svc.import_yaml(dataset_id, raw)
         # 简化处理：导入结果以查询参数带回详情页展示（T8 再迭代展示样式）
@@ -221,7 +226,11 @@ def build_router(deps: Deps) -> APIRouter:
 
     @router.get("/datasets/{dataset_id}/export.yaml")
     def export_yaml(request: Request, dataset_id: int) -> PlainTextResponse:
-        repo.get_dataset(dataset_id)  # 不存在抛 LookupError → 404
+        # 不存在显式映射 404：FastAPI 不会自动接住 LookupError，放任则 500
+        try:
+            repo.get_dataset(dataset_id)
+        except LookupError:
+            raise HTTPException(status_code=404, detail="dataset not found") from None
         content = svc.export_yaml(dataset_id)
         return PlainTextResponse(
             content,
@@ -306,9 +315,13 @@ def build_router(deps: Deps) -> APIRouter:
 
     def _save_case(request: Request, dataset_id: int, pk: int | None, form) -> HTMLResponse | RedirectResponse:
         """表单 → JudgeConfig → EvalCase 校验 → 落库；非法输入回显错误（200）"""
-        # 采纳标注来源：隐藏字段透传，保存成功后反馈落定 adopted
+        # 采纳标注来源：隐藏字段透传，保存成功后反馈落定 adopted；
+        # 非数字一律视为缺省（防手改隐藏字段把 int() 打穿成 500）
         from_annotation_raw = form.get("from_annotation")
-        from_annotation = int(from_annotation_raw) if from_annotation_raw else None
+        try:
+            from_annotation = int(from_annotation_raw) if from_annotation_raw else None
+        except ValueError:
+            from_annotation = None
         values = {
             "case_no": str(form.get("case_no") or "").strip(),
             "input_text": str(form.get("input_text") or ""),
@@ -360,7 +373,15 @@ def build_router(deps: Deps) -> APIRouter:
         if from_annotation is not None:
             # 采纳链路落定：保存成功才把反馈置 adopted（审计语义：修订即确认）
             annotation = repo.get_annotation(from_annotation)
-            if annotation is not None and annotation["status"] == "pending":
+            # 标注归属校验，防跨数据集落定他人反馈：标注对应的 run_case 必须
+            # 属于当前正在保存的数据集，否则跳过落定只记警告（绝不 500）
+            owner_dataset = repo.dataset_id_of_run_case(int(annotation["run_case_id"])) if annotation is not None else None
+            if owner_dataset is not None and owner_dataset != dataset_id:
+                logger.warning(
+                    "annotation %s belongs to dataset %s, skip adopt on dataset %s",
+                    from_annotation, owner_dataset, dataset_id,
+                )
+            elif annotation is not None and annotation["status"] == "pending":
                 repo.resolve(from_annotation, "adopt", "")
                 logger.info("annotation adopted after case save: %s", from_annotation)
         return RedirectResponse(f"/datasets/{dataset_id}", status_code=302)

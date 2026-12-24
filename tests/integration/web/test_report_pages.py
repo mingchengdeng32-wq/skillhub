@@ -177,11 +177,22 @@ def test_runs_list_empty_state(tmp_path, monkeypatch):
     assert "还没有评测记录" in r.text
 
 
+def test_runs_list_pass_rate_excludes_errored(tmp_path, monkeypatch):
+    """列表页通过率与详情页同口径：剔除出错条（spec §5），不得渲染 stored pass_rate"""
+    client, env = _client_env(tmp_path, monkeypatch)
+    _seed_run(env, _three_state_run_cases(), _report(1, 1, 3, errored=1))
+    r = client.get("/runs")
+    assert r.status_code == 200
+    # 1 通过 / 3 总条 / 1 出错：stored 33.3%（含出错条分母），展示口径 50.0%
+    assert "50.0%" in r.text
+    assert "33.3%" not in r.text
+
+
 # ---------- 详情页 ----------
 
-def _three_state_run(env: EvalEnv) -> int:
-    """1 通过 + 1 失败 + 1 出错的 completed run（首次运行）"""
-    cases = [
+def _three_state_run_cases() -> list[dict]:
+    """1 通过 + 1 失败 + 1 出错的三态用例集（_three_state_run 与列表页断言复用）"""
+    return [
         {
             "seq": 1, "case_no": "c1", "input_text": "差旅费报销",
             "skill_output": "skill 同意该报销",
@@ -208,7 +219,11 @@ def _three_state_run(env: EvalEnv) -> int:
             "skill_judge": _judge("c3", False, 0.0, error="missing_variable:input_text"),
         },
     ]
-    return _seed_run(env, cases, _report(1, 1, 3, errored=1))
+
+
+def _three_state_run(env: EvalEnv) -> int:
+    """1 通过 + 1 失败 + 1 出错的 completed run（首次运行）"""
+    return _seed_run(env, _three_state_run_cases(), _report(1, 1, 3, errored=1))
 
 
 def test_run_detail_three_states_and_assertions(tmp_path, monkeypatch):
@@ -249,6 +264,28 @@ def test_run_detail_pass_rate_shares_denominator_with_fraction(tmp_path, monkeyp
     assert r.status_code == 200
     assert "50.0%" in r.text and "（1/2）" in r.text
     assert "33.3%" not in r.text
+
+
+def test_interrupted_run_unjudged_case_shows_not_executed(tmp_path, monkeypatch):
+    """中断 run 未裁判用例（skill_judge 为 '{}'）应显示灰「未执行」，不得标红「未通过」"""
+    client, env = _client_env(tmp_path, monkeypatch)
+    repo = env.svc.repo
+    run_id = repo.create_run(env.skill_version_id, env.dataset_id, None)
+    # 造一条已判（通过）与一条未判的 run_case，再标记中断
+    pk = repo.add_run_case(run_id, 1, "c1", _snapshot("c1", "差旅费"))
+    repo.update_run_case(
+        pk, "skill 输出", "对照输出",
+        json.dumps(_exec("c1", "skill 输出"), ensure_ascii=False),
+        json.dumps(_exec("c1", "对照输出"), ensure_ascii=False),
+        json.dumps(_judge("c1", True, 0.8), ensure_ascii=False),
+        json.dumps(_judge("c1", True, 0.5), ensure_ascii=False),
+    )
+    repo.add_run_case(run_id, 2, "c2", _snapshot("c2", "办公用品"))
+    repo.interrupt_run(run_id)
+    r = client.get(f"/runs/{run_id}")
+    assert r.status_code == 200
+    assert "未执行" in r.text
+    assert "未通过" not in r.text
 
 
 def test_repro_fragment_renders_snapshot(tmp_path, monkeypatch):

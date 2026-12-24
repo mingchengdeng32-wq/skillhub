@@ -8,6 +8,7 @@
 """
 import pytest
 
+from app.web.repos.dataset_repo import DatasetRepo
 from tests.integration.web.test_report_pages import (
     _client_env,
     _judge,
@@ -136,6 +137,43 @@ def test_escalate_marks_pending_for_engineer(make_completed_run, client):
 def test_resolve_unknown_annotation_404(client):
     r = client.post("/annotations/999/resolve", data={"action": "escalate"})
     assert r.status_code == 404
+
+
+def test_save_with_foreign_annotation_does_not_adopt(env_client, make_completed_run):
+    """标注归属校验：from_annotation 指向其他数据集的反馈时，保存用例不得落定 adopted"""
+    client, env = env_client
+    rid, ds = make_completed_run
+    client.post(f"/runs/{rid}/cases/1/annotate", data={"note": "跨数据集注入"})
+    ds_b = DatasetRepo(env.conn).create_dataset("另一个数据集", "")
+    r = client.post(
+        f"/datasets/{ds_b}/cases/new",
+        data={
+            "case_no": "x1", "input_text": "无关用例", "context": "{}",
+            "expected_output": "", "threshold": "0.8", "rubric": "",
+            "from_annotation": "1",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 302
+    # 反馈仍 pending：原数据集角标不消失，不会被错误落定
+    page = client.get(f"/datasets/{ds}")
+    assert "1 条待处理反馈" in page.text
+
+
+def test_save_with_nonnumeric_annotation_saves_normally(env_client, make_completed_run):
+    """非数字 from_annotation 视为缺省：正常保存，不 500"""
+    client, _ = env_client
+    rid, ds = make_completed_run
+    r = client.post(
+        f"/datasets/{ds}/cases/new",
+        data={
+            "case_no": "n1", "input_text": "新用例", "context": "{}",
+            "expected_output": "审核驳回", "threshold": "0.8", "rubric": "",
+            "from_annotation": "abc",
+        },
+        follow_redirects=False,
+    )
+    assert r.status_code == 302
 
 
 def test_datasets_list_shows_pending_badge(make_completed_run, client):
