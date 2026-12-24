@@ -1,0 +1,109 @@
+{# run 详情页：摘要条 + 分维度得分表 + 逐用例下钻（<details> 零 JS 展开）
+   ?case={case_no} 命中时对应 <details> 带 open 属性（T7 回归条目跳转契约） #}
+{% extends "base.html" %}
+{% block content %}
+<p><a href="/runs">← 返回报告中心</a></p>
+<h1>评测报告 #{{ run_id }}</h1>
+
+<div class="eval-summary">
+  <p>{{ skill_label }} × {{ dataset_name }} ｜ 完成于 {{ finished_at or '-' }}</p>
+  {% if report %}
+  <p>总分 {{ '%.4f'|format(eval_report.total_score) }}
+    ｜ 通过率 {{ '%.1f'|format(eval_report.pass_rate * 100) }}%
+    （{{ eval_report.passed_cases }}/{{ eval_report.total_cases - errored }}）
+    {% if errored %}｜ <span class="warn">出错 {{ errored }} 条（不计入分母）</span>{% endif %}</p>
+  <p>{% if regression is none %}<span>首次运行</span>
+    {% elif regression.ok %}<span class="ok">✅ 无回归</span>
+    {% else %}<span class="bad">有回归 ❌ {{ regression.regression_count }} 条</span>{% endif %}
+    ｜ 对照组增益 {{ '%+.4f'|format(ab_delta.delta_total) }}
+    ｜ {{ baseline_label }}</p>
+  {% else %}
+  <p><span class="warn">该次评测{% if run_status == 'interrupted' %}中断{% else %}未完成{% endif %}，无报告数据</span></p>
+  {% endif %}
+</div>
+
+{% if eval_report.dimension_scores %}
+<h2>分维度得分</h2>
+<table class="data-table">
+  <thead><tr><th>维度</th><th>得分</th><th>权重</th></tr></thead>
+  <tbody>
+    {% for dim in eval_report.dimension_scores %}
+    <tr>
+      <td>{{ dim.name }}</td>
+      <td>{{ '%.4f'|format(dim.score) }}</td>
+      <td>{{ '%.2f'|format(dim.weight) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>逐用例结果</h2>
+<table class="data-table">
+  <thead><tr><th>#</th><th>用例</th><th>结果</th><th>Skill 输出（前 120 字）</th><th>得分</th></tr></thead>
+  <tbody>
+    {% for c in cases %}
+    <tr>
+      <td>{{ c.seq }}</td>
+      <td>{{ c.case_no }}</td>
+      <td><span class="{{ c.state_css }}">{{ c.state_label }}</span></td>
+      <td>{{ c.output_preview }}</td>
+      <td>{% if c.score is not none %}{{ '%.2f'|format(c.score) }}{% else %}-{% endif %}</td>
+    </tr>
+    <tr>
+      <td colspan="5">
+        <details {% if request.query_params.get('case') == c.case_no %}open{% endif %}>
+          <summary>展开用例详情</summary>
+          <p><strong>输入：</strong>{{ c.case_input }}</p>
+          {% if c.expected_output %}<p><strong>期望输出：</strong>{{ c.expected_output }}</p>{% endif %}
+
+          {% if c.exec_error %}
+          <p class="warn"><strong>执行错误：</strong>{{ c.exec_error_human }}
+            <span>（原始码：{{ c.exec_error }}）</span></p>
+          {% endif %}
+          {% if c.control_error %}
+          <p class="warn"><strong>对照组执行错误：</strong>{{ c.control_error }}</p>
+          {% endif %}
+
+          <p><strong>Skill 输出：</strong></p>
+          <pre>{{ c.skill_output or '（空）' }}</pre>
+          <p><strong>对照组输出：</strong></p>
+          <pre>{{ c.control_output or '（空）' }}</pre>
+
+          {% if c.assertions %}
+          <table class="data-table">
+            <thead><tr><th>断言类型</th><th>结果</th><th>期望</th><th>实际</th><th>说明</th></tr></thead>
+            <tbody>
+              {% for a in c.assertions %}
+              <tr>
+                <td>{{ a.type }}</td>
+                <td>{% if a.passed %}<span class="ok">✓</span>{% else %}<span class="bad">✗</span>{% endif %}</td>
+                <td>{{ a.expected }}</td>
+                <td>{{ a.actual }}</td>
+                <td>{{ a.detail }}</td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% endif %}
+
+          {% if c.llm_score is not none or c.llm_reason %}
+          <div class="eval-summary">
+            <p><strong>LLM 裁判</strong> ｜ 得分 {{ c.llm_score }}</p>
+            <p>{{ c.llm_reason }}</p>
+          </div>
+          {% endif %}
+
+          <details>
+            <summary>复现详情</summary>
+            <div hx-get="/runs/{{ run_id }}/cases/{{ c.seq }}/repro" hx-trigger="revealed" hx-swap="innerHTML">
+              <p>加载中…</p>
+            </div>
+          </details>
+        </details>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

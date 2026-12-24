@@ -1,0 +1,11 @@
+{# 复现详情片段（htmx 懒加载）：case_snapshot 全字段 + 原始响应 JSON #}
+<h4>复现详情（快照固化）</h4>
+<p>渲染 Prompt：</p>
+<pre>{{ snapshot.rendered_prompt }}</pre>
+<p>Skill：{{ snapshot.skill.name }} v{{ snapshot.skill.version_no }}（{{ snapshot.skill.skill_type }}）</p>
+<p>模型配置：</p>
+<pre>{{ snapshot.model_config | tojson(indent=2) }}</pre>
+<p>输入变量：</p>
+<pre>{{ snapshot.case.context | tojson(indent=2) }}</pre>
+<p>快照原始 JSON：</p>
+<pre>{{ snapshot_json }}</pre>
