@@ -6,7 +6,7 @@
 import json
 import logging
 
-from fastapi import APIRouter, Form, Request, UploadFile
+from fastapi import APIRouter, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from pydantic import ValidationError
 
@@ -152,8 +152,19 @@ def build_router(deps: Deps) -> APIRouter:
     @router.get("/datasets")
     def datasets_page(request: Request) -> HTMLResponse:
         rows = repo.list_datasets()
+        datasets = []
+        for d in rows:
+            # 每集反馈角标：待处理计数 + 转 engineer 单独样式（T8 标注闭环）
+            feedback = repo.pending_for_dataset(int(d["id"]))
+            pending = sum(1 for f in feedback if f["status"] == "pending")
+            escalated = sum(1 for f in feedback if f["status"] == "escalated")
+            datasets.append({
+                "id": d["id"], "name": d["name"], "description": d["description"],
+                "case_count": d["case_count"],
+                "pending_count": pending, "escalated_count": escalated,
+            })
         return deps.templates.TemplateResponse(
-            request, "datasets.html", {"datasets": rows}
+            request, "datasets.html", {"datasets": datasets}
         )
 
     @router.post("/datasets")
@@ -191,9 +202,11 @@ def build_router(deps: Deps) -> APIRouter:
                     "pk": r["id"], "case_no": r["case_no"], "summary": "(数据异常)",
                     "assertion_count": 0, "has_llm": False,
                 })
+        feedback = repo.pending_for_dataset(dataset_id)
         return deps.templates.TemplateResponse(
             request, "dataset_detail.html",
-            {"dataset": dataset, "cases": cases},
+            {"dataset": dataset, "cases": cases, "feedback": feedback,
+             "pending_count": sum(1 for f in feedback if f["status"] == "pending")},
         )
 
     @router.post("/datasets/{dataset_id}/import")
@@ -216,12 +229,51 @@ def build_router(deps: Deps) -> APIRouter:
             headers={"Content-Disposition": f"attachment; filename=dataset_{dataset_id}.yaml"},
         )
 
+    @router.post("/annotations/{annotation_id}/resolve")
+    def resolve_annotation(
+        request: Request, annotation_id: int,
+        action: str = Form(...), note: str = Form(""),
+    ) -> RedirectResponse:
+        """处置标注反馈：采纳→跳用例编辑（保存后落定）；拒绝→必填理由；转交→engineer
+
+        反馈只能处置一次：非 pending 一律 400（防止队列被重复操作稀释审计语义）。
+        """
+        annotation = repo.get_annotation(annotation_id)
+        if annotation is None:
+            raise HTTPException(status_code=404, detail="annotation not found")
+        if annotation["status"] != "pending":
+            raise HTTPException(status_code=400, detail="该反馈已处理，不能重复处置")
+        if action not in ("adopt", "reject", "escalate"):
+            raise HTTPException(status_code=400, detail=f"未知处置动作: {action}")
+        if action == "reject" and not note.strip():
+            raise HTTPException(status_code=400, detail="拒绝必须填写理由")
+        dataset_id = repo.dataset_id_of_run_case(int(annotation["run_case_id"]))
+        if dataset_id is None:
+            raise HTTPException(status_code=400, detail="对应用例记录已不存在")
+        if action == "adopt":
+            # 采纳：跳到该用例编辑页修订标准，保存成功后才落定 adopted
+            run_case = repo.run_case(int(annotation["run_case_id"]))
+            case = (repo.find_case_by_no(dataset_id, str(run_case["case_no"]))
+                    if run_case is not None else None)
+            if case is None:
+                raise HTTPException(status_code=400, detail="对应用例已从数据集删除，无法采纳")
+            return RedirectResponse(
+                f"/datasets/{dataset_id}/cases/{case['id']}/edit"
+                f"?from_annotation={annotation_id}",
+                status_code=302,
+            )
+        repo.resolve(annotation_id, action, note.strip())
+        logger.info("annotation resolved: %s -> %s", annotation_id, action)
+        return RedirectResponse(f"/datasets/{dataset_id}", status_code=302)
+
     def _render_case_form(request: Request, dataset_id: int, pk: int | None,
-                          values: dict, error: str = "") -> HTMLResponse:
+                          values: dict, error: str = "",
+                          from_annotation: int | None = None) -> HTMLResponse:
         dataset = repo.get_dataset(dataset_id)
         return deps.templates.TemplateResponse(
             request, "case_form.html",
-            {"dataset": dataset, "pk": pk, "values": values, "error": error},
+            {"dataset": dataset, "pk": pk, "values": values, "error": error,
+             "from_annotation": from_annotation},
         )
 
     @router.get("/datasets/{dataset_id}/cases/new")
@@ -229,9 +281,11 @@ def build_router(deps: Deps) -> APIRouter:
         return _render_case_form(request, dataset_id, None, _empty_form_values())
 
     @router.get("/datasets/{dataset_id}/cases/{pk}/edit")
-    def case_edit(request: Request, dataset_id: int, pk: int) -> HTMLResponse:
+    def case_edit(request: Request, dataset_id: int, pk: int,
+                  from_annotation: int | None = None) -> HTMLResponse:
         row = _get_case(pk, dataset_id)
-        return _render_case_form(request, dataset_id, pk, _case_to_form_values(row))
+        return _render_case_form(request, dataset_id, pk, _case_to_form_values(row),
+                                 from_annotation=from_annotation)
 
     @router.post("/datasets/{dataset_id}/cases/new", response_model=None)
     async def case_create(request: Request, dataset_id: int) -> HTMLResponse | RedirectResponse:
@@ -248,11 +302,13 @@ def build_router(deps: Deps) -> APIRouter:
         for r in row:
             if int(r["id"]) == pk:
                 return r
-        from fastapi import HTTPException
         raise HTTPException(status_code=404, detail="case not found")
 
     def _save_case(request: Request, dataset_id: int, pk: int | None, form) -> HTMLResponse | RedirectResponse:
         """表单 → JudgeConfig → EvalCase 校验 → 落库；非法输入回显错误（200）"""
+        # 采纳标注来源：隐藏字段透传，保存成功后反馈落定 adopted
+        from_annotation_raw = form.get("from_annotation")
+        from_annotation = int(from_annotation_raw) if from_annotation_raw else None
         values = {
             "case_no": str(form.get("case_no") or "").strip(),
             "input_text": str(form.get("input_text") or ""),
@@ -269,11 +325,13 @@ def build_router(deps: Deps) -> APIRouter:
                 raise ValueError("context 必须是 JSON 对象")
         except (json.JSONDecodeError, ValueError) as exc:
             return _render_case_form(request, dataset_id, pk, values,
-                                     f"变量 context 不是合法 JSON：{exc}")
+                                     f"变量 context 不是合法 JSON：{exc}",
+                                     from_annotation=from_annotation)
         try:
             judge_config = case_form_to_judge_config(form)
         except ValueError as exc:
-            return _render_case_form(request, dataset_id, pk, values, f"表单参数错误：{exc}")
+            return _render_case_form(request, dataset_id, pk, values, f"表单参数错误：{exc}",
+                                     from_annotation=from_annotation)
         try:
             case = EvalCase.model_validate({
                 "id": values["case_no"],
@@ -287,6 +345,7 @@ def build_router(deps: Deps) -> APIRouter:
             return _render_case_form(
                 request, dataset_id, pk, values,
                 f"用例校验失败 {'.'.join(str(l) for l in first['loc'])}: {first['msg']}",
+                from_annotation=from_annotation,
             )
         payload = (
             case.id, case.input_text,
@@ -298,6 +357,12 @@ def build_router(deps: Deps) -> APIRouter:
         else:
             _get_case(pk, dataset_id)  # 校验用例属于该数据集
             repo.update_case(pk, *payload)
+        if from_annotation is not None:
+            # 采纳链路落定：保存成功才把反馈置 adopted（审计语义：修订即确认）
+            annotation = repo.get_annotation(from_annotation)
+            if annotation is not None and annotation["status"] == "pending":
+                repo.resolve(from_annotation, "adopt", "")
+                logger.info("annotation adopted after case save: %s", from_annotation)
         return RedirectResponse(f"/datasets/{dataset_id}", status_code=302)
 
     @router.post("/datasets/{dataset_id}/cases/{pk}/delete")

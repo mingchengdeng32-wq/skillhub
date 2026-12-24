@@ -4,13 +4,15 @@
 - classify(judge, exec_raw) -> "passed" | "failed" | "error" 三态归类
 - humanize_error(prefix) -> 执行错误机器前缀的人话映射（前缀匹配）
 - GET /runs、GET /runs/{run_id}、GET /runs/{run_id}/cases/{seq}/repro
+- POST /runs/{run_id}/cases/{seq}/annotate（行内标注，返回 annotations.html 按钮区片段）
 """
 import json
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse
 
 from app.web.deps import Deps
+from app.web.repos.dataset_repo import DatasetRepo
 from app.web.repos.eval_repo import EvalRepo
 
 # 执行错误人话映射表：(前缀, 文案模板)，按特异性降序做前缀匹配
@@ -72,6 +74,7 @@ def build_router(deps: Deps) -> APIRouter:
     """报告中心路由工厂：通过 deps 取连接与模板"""
     router = APIRouter()
     repo = EvalRepo(deps.conn)
+    ds_repo = DatasetRepo(deps.conn)
 
     @router.get("/runs")
     def runs_page(request: Request) -> HTMLResponse:
@@ -159,6 +162,8 @@ def build_router(deps: Deps) -> APIRouter:
                     ),
                     "control_error": control_raw.get("error") or "",
                     "control_judge_passed": control_judge.get("passed"),
+                    # 已标注反馈（含备注），驱动标注按钮区片段两种形态
+                    "annotation": ds_repo.annotation_for_run_case(int(row["id"])),
                 }
             )
         return deps.templates.TemplateResponse(
@@ -198,6 +203,36 @@ def build_router(deps: Deps) -> APIRouter:
                 "case_no": row["case_no"],
                 "snapshot": snapshot,
                 "snapshot_json": json.dumps(snapshot, ensure_ascii=False, indent=2),
+            },
+        )
+
+    @router.post("/runs/{run_id}/cases/{seq}/annotate")
+    def annotate_case(
+        request: Request, run_id: int, seq: int, note: str = Form("")
+    ) -> HTMLResponse:
+        """行内标注：校验用例属于该 run → 落库 → 返回按钮区片段（htmx 局部刷新）
+
+        重复标注视为更新备注（业务上修正措辞），片段文案「已标注（更新备注）」。
+        """
+        row = repo.get_run_case(run_id, seq)
+        if row is None:
+            raise HTTPException(status_code=404, detail="run case not found")
+        existing = ds_repo.annotation_for_run_case(int(row["id"]))
+        updated = existing is not None
+        if updated:
+            ds_repo.update_annotation_note(int(existing["id"]), note)
+            annotation = ds_repo.get_annotation(int(existing["id"]))
+        else:
+            ds_repo.add_annotation(int(row["id"]), note)
+            annotation = ds_repo.annotation_for_run_case(int(row["id"]))
+        return deps.templates.TemplateResponse(
+            request,
+            "annotations.html",
+            {
+                "run_id": run_id,
+                "seq": seq,
+                "annotation": annotation,
+                "updated": updated,
             },
         )
 

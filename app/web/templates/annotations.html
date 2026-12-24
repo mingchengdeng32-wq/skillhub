@@ -1,0 +1,14 @@
+{# 标注按钮区片段：报告页逐用例行内标注（两种形态共用一个片段）
+   上下文：run_id / seq / annotation（已标注行或 None）/ updated（本次是否更新备注） #}
+<span class="annotate-area">
+{% if annotation %}
+  <span class="ok">已标注{% if updated %}（更新备注）{% endif %}</span>
+  {% if annotation["note"] %}<span>备注：{{ annotation["note"] }}</span>{% endif %}
+{% else %}
+  <form hx-post="/runs/{{ run_id }}/cases/{{ seq }}/annotate"
+        hx-target="closest .annotate-area" hx-swap="outerHTML">
+    <input name="note" placeholder="备注（可选）">
+    <button type="submit">输出其实是对的</button>
+  </form>
+{% endif %}
+</span>

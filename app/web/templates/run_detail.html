@@ -94,6 +94,10 @@
           </div>
           {% endif %}
 
+          <p><strong>人工标注：</strong>
+          {% set annotation = c.annotation %}{% set seq = c.seq %}{% set updated = false %}
+          {% include "annotations.html" %}</p>
+
           <details>
             <summary>复现详情</summary>
             <div hx-get="/runs/{{ run_id }}/cases/{{ c.seq }}/repro" hx-trigger="revealed" hx-swap="innerHTML">

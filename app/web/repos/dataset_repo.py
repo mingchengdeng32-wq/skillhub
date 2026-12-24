@@ -102,3 +102,80 @@ class DatasetRepo:
             "SELECT * FROM cases WHERE dataset_id=? AND case_no=?",
             (dataset_id, case_no),
         ).fetchone()
+
+    # ---------- 标注反馈闭环（T8） ----------
+
+    def add_annotation(self, run_case_id: int, note: str) -> None:
+        """新增一条待处理标注反馈（pending），created_at 取当前时间"""
+        self.conn.execute(
+            "INSERT INTO case_annotations(run_case_id, note, created_at, status)"
+            " VALUES(?, ?, ?, 'pending')",
+            (run_case_id, note, datetime_now()),
+        )
+        self.conn.commit()
+
+    def update_annotation_note(self, annotation_id: int, note: str) -> None:
+        """重复标注时仅更新备注（保留原处置状态之外的 pending 语义）"""
+        self.conn.execute(
+            "UPDATE case_annotations SET note=? WHERE id=?", (note, annotation_id)
+        )
+        self.conn.commit()
+
+    def get_annotation(self, annotation_id: int) -> sqlite3.Row | None:
+        """按主键取标注行，不存在返回 None"""
+        return self.conn.execute(
+            "SELECT * FROM case_annotations WHERE id=?", (annotation_id,)
+        ).fetchone()
+
+    def annotation_for_run_case(self, run_case_id: int) -> sqlite3.Row | None:
+        """该用例记录最近一条标注（报告页判定是否已标注用）"""
+        return self.conn.execute(
+            "SELECT * FROM case_annotations WHERE run_case_id=?"
+            " ORDER BY id DESC LIMIT 1",
+            (run_case_id,),
+        ).fetchone()
+
+    def pending_for_dataset(self, dataset_id: int) -> list[sqlite3.Row]:
+        """该数据集下全部未结案反馈（pending + escalated，经 run_cases→runs 关联）
+
+        每行携带 case_no/note/created_at/run_id/annotation_id/status，
+        escalated 单独标识「待 engineer 处理」，供角标区分样式。
+        """
+        return self.conn.execute(
+            """
+            SELECT rc.case_no AS case_no, a.note AS note,
+                   a.created_at AS created_at, rc.run_id AS run_id,
+                   a.id AS annotation_id, a.status AS status
+            FROM case_annotations a
+            JOIN run_cases rc ON rc.id = a.run_case_id
+            JOIN runs r ON r.id = rc.run_id
+            WHERE r.dataset_id = ? AND a.status IN ('pending', 'escalated')
+            ORDER BY a.created_at, a.id
+            """,
+            (dataset_id,),
+        ).fetchall()
+
+    def resolve(self, annotation_id: int, action: str, note: str) -> None:
+        """处置反馈：action ∈ adopt/reject/escalate → 置 status 与 resolution_note"""
+        status = {"adopt": "adopted", "reject": "rejected", "escalate": "escalated"}[action]
+        self.conn.execute(
+            "UPDATE case_annotations SET status=?, resolution_note=?"
+            " WHERE id=?",
+            (status, note, annotation_id),
+        )
+        self.conn.commit()
+
+    def run_case(self, run_case_id: int) -> sqlite3.Row | None:
+        """按主键取用例执行记录行（采纳跳转定位数据集/用例编号用）"""
+        return self.conn.execute(
+            "SELECT * FROM run_cases WHERE id=?", (run_case_id,)
+        ).fetchone()
+
+    def dataset_id_of_run_case(self, run_case_id: int) -> int | None:
+        """该用例记录所属数据集 id（采纳跳转编辑页用），记录不存在返回 None"""
+        row = self.conn.execute(
+            "SELECT r.dataset_id AS dataset_id FROM run_cases rc"
+            " JOIN runs r ON r.id = rc.run_id WHERE rc.id=?",
+            (run_case_id,),
+        ).fetchone()
+        return int(row["dataset_id"]) if row is not None else None

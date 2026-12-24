@@ -11,8 +11,14 @@
       <td><a href="/datasets/{{ d["id"] }}">{{ d["name"] }}</a></td>
       <td>{{ d["description"] }}</td>
       <td>{{ d["case_count"] }}</td>
-      <!-- annotation-badge 为 T8 反馈角标占位，本任务恒显示 0 -->
-      <td><span class="annotation-badge">0</span></td>
+      <td>
+        {% if d.pending_count %}
+        <span class="annotation-badge">{{ d.pending_count }} 条待处理反馈</span>
+        {% else %}-{% endif %}
+        {% if d.escalated_count %}
+        <span class="annotation-badge warn">含 {{ d.escalated_count }} 条待 engineer 处理</span>
+        {% endif %}
+      </td>
       <td><a href="/datasets/{{ d["id"] }}">管理</a></td>
     </tr>
     {% endfor %}

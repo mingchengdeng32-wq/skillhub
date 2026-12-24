@@ -7,6 +7,9 @@
 
 <form method="post"
       action="{% if pk is none %}/datasets/{{ dataset["id"] }}/cases/new{% else %}/datasets/{{ dataset["id"] }}/cases/{{ pk }}/edit{% endif %}">
+  {% if from_annotation is not none %}
+  <input type="hidden" name="from_annotation" value="{{ from_annotation }}">
+  {% endif %}
   <label>用例编号 <input name="case_no" value="{{ values.case_no }}" required></label><br>
   <label>输入文本 <textarea name="input_text" required>{{ values.input_text }}</textarea></label><br>
   <label>变量 context（单行 JSON，留空即 {{ "{}" }}）

@@ -5,6 +5,45 @@
 {% if dataset["description"] %}<p>{{ dataset["description"] }}</p>{% endif %}
 <p>创建时间：{{ dataset["created_at"] }}</p>
 
+{% if feedback %}
+<div class="feedback-queue">
+  <h3>{{ pending_count }} 条待处理反馈{% if feedback|length > pending_count %}，另 {{ feedback|length - pending_count }} 条待 engineer 处理{% endif %}</h3>
+  <p>同事在评测报告里标注「输出其实是对的」的用例会集中在这里，逐条处置：</p>
+  <table>
+    <thead><tr><th>用例编号</th><th>备注</th><th>来源</th><th>时间</th><th>处置</th></tr></thead>
+    <tbody>
+      {% for f in feedback %}
+      <tr>
+        <td>{{ f.case_no }}</td>
+        <td>{{ f.note }}</td>
+        <td><a href="/runs/{{ f.run_id }}?case={{ f.case_no }}">评测 #{{ f.run_id }}</a></td>
+        <td>{{ f.created_at }}</td>
+        <td>
+          {% if f.status == "escalated" %}
+            <span class="warn">待 engineer 处理</span>
+          {% else %}
+            <form method="post" action="/annotations/{{ f.annotation_id }}/resolve" style="display:inline">
+              <input type="hidden" name="action" value="adopt">
+              <button type="submit">采纳（去改判定标准）</button>
+            </form>
+            <form method="post" action="/annotations/{{ f.annotation_id }}/resolve" style="display:inline">
+              <input type="hidden" name="action" value="reject">
+              <input name="note" placeholder="拒绝理由（必填）" required>
+              <button type="submit">拒绝</button>
+            </form>
+            <form method="post" action="/annotations/{{ f.annotation_id }}/resolve" style="display:inline">
+              <input type="hidden" name="action" value="escalate">
+              <button type="submit">转 engineer</button>
+            </form>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
+
 {% if request.query_params.get("import_error") %}
 <p class="error">导入错误：{{ request.query_params.get("import_error") }}</p>
 {% endif %}
