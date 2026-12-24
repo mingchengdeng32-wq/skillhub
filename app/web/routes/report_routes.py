@@ -116,6 +116,15 @@ def build_router(deps: Deps) -> APIRouter:
             b_skill = repo.get_skill_by_version(int(baseline["skill_version_id"]))
             baseline_label = f"基线：{b_skill['name']} v{b_skill['version_no']}"
         eval_report = (report or {}).get("eval_report") or {}
+        errored = (report or {}).get("errored", 0)
+        # 展示口径对齐 run_summary()/spec §5：执行出错条不计入通过率分母，
+        # 重新计算百分比，避免 stored pass_rate（含出错条）与分式 1/(N-errored) 自相矛盾
+        denominator = int(eval_report.get("total_cases", 0)) - int(errored)
+        pass_rate_display = (
+            round(int(eval_report.get("passed_cases", 0)) / denominator, 4)
+            if report and denominator > 0
+            else None
+       )
         regression = (report or {}).get("regression") if report else None
         ab_delta = (report or {}).get("ab_delta") or {}
         cases = []
@@ -163,7 +172,8 @@ def build_router(deps: Deps) -> APIRouter:
                 "eval_report": eval_report,
                 "regression": regression,
                 "ab_delta": ab_delta,
-                "errored": (report or {}).get("errored", 0),
+                "errored": errored,
+                "pass_rate_display": pass_rate_display,
                 "skill_label": f"{skill_row['name']} v{skill_row['version_no']}",
                 "dataset_name": dataset["name"] if dataset else "-",
                 "baseline_label": baseline_label,

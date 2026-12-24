@@ -241,6 +241,16 @@ def test_run_detail_case_query_opens_matching_details(tmp_path, monkeypatch):
     assert r.text.count("<details open") == 1
 
 
+def test_run_detail_pass_rate_shares_denominator_with_fraction(tmp_path, monkeypatch):
+    """errored>0 时百分比必须与分式同分母（剔除出错条，spec §5），旧码会显示 33.3%（1/2）自相矛盾"""
+    client, env = _client_env(tmp_path, monkeypatch)
+    run_id = _three_state_run(env)  # 1 通过 / 3 总条 / 1 出错 → stored 33.3%，展示口径 50%
+    r = client.get(f"/runs/{run_id}")
+    assert r.status_code == 200
+    assert "50.0%" in r.text and "（1/2）" in r.text
+    assert "33.3%" not in r.text
+
+
 def test_repro_fragment_renders_snapshot(tmp_path, monkeypatch):
     client, env = _client_env(tmp_path, monkeypatch)
     run_id = _three_state_run(env)
