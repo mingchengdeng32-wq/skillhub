@@ -1,4 +1,4 @@
-# Phase 1: 评测引擎内核（Domain Engine）Implementation Plan
+﻿# Phase 1: 评测引擎内核（Domain Engine）Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -1292,7 +1292,7 @@ class RuleJudge:
 - [ ] **Step 4: 运行测试确认通过**
 
 Run: `.venv\Scripts\python -m pytest tests/unit/domain/test_rule_judge.py -v`
-Expected: PASS（12 passed）
+Expected: PASS（11 passed）
 
 - [ ] **Step 5: Commit**
 
@@ -1478,7 +1478,7 @@ class LLMJudge:
 - [ ] **Step 4: 运行测试确认通过**
 
 Run: `.venv\Scripts\python -m pytest tests/unit/domain/test_llm_judge.py -v`
-Expected: PASS（7 passed）
+Expected: PASS（3 passed）
 
 - [ ] **Step 5: Commit**
 
@@ -2445,7 +2445,7 @@ Expected: FAIL（`No module named 'tests.golden'` 或 import 错误）
 - [ ] **Step 4: 全量测试确认通过**
 
 Run: `.venv\Scripts\python -m pytest -v`
-Expected: 全部 PASS（Task 1-13 共约 74 个测试）
+Expected: 全部 PASS（Task 1-13 共 72 个测试）
 
 - [ ] **Step 5: Commit**
 
