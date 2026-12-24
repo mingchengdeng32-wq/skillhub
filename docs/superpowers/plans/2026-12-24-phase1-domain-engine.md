@@ -404,10 +404,10 @@ git commit -m "feat(domain): add SkillSpec canonical model"
 - Produces:
   - `AssertionType(StrEnum)`：`JSON_SCHEMA="json_schema"` / `REGEX="regex"` / `NUMERIC="numeric"` / `KEYWORD="keyword"`
   - `Assertion(BaseModel)`：基类，字段 `dimension: str = "correctness"`（子类覆盖默认值）
-  - `JsonSchemaAssertion(Assertion)`：`type: AssertionType = JSON_SCHEMA`、`schema: dict[str, Any]`、`dimension: str = "format"`
-  - `RegexAssertion(Assertion)`：`type: AssertionType = REGEX`、`pattern: str`、`must_match: bool = True`、`dimension: str = "format"`
-  - `NumericAssertion(Assertion)`：`type: AssertionType = NUMERIC`、`path: str = ""`、`op: Literal["eq","range","precision"]`、`expected: float | None = None`、`min_value: float | None = None`、`max_value: float | None = None`、`precision: int | None = None`
-  - `KeywordAssertion(Assertion)`：`type: AssertionType = KEYWORD`、`keywords: list[str]`、`mode: Literal["include","exclude"] = "include"`
+  - `JsonSchemaAssertion(Assertion)`：`type: Literal[AssertionType.JSON_SCHEMA]`、`schema: dict[str, Any]`、`dimension: str = "format"`
+  - `RegexAssertion(Assertion)`：`type: Literal[AssertionType.REGEX]`、`pattern: str`、`must_match: bool = True`、`dimension: str = "format"`
+  - `NumericAssertion(Assertion)`：`type: Literal[AssertionType.NUMERIC]`、`path: str = ""`、`op: Literal["eq","range","precision"]`、`expected: float | None = None`、`min_value: float | None = None`、`max_value: float | None = None`、`precision: int | None = None`
+  - `KeywordAssertion(Assertion)`：`type: Literal[AssertionType.KEYWORD]`、`keywords: list[str]`、`mode: Literal["include","exclude"] = "include"`
   - `Assertion`（模块级联合类型）= `Annotated[JsonSchemaAssertion | RegexAssertion | NumericAssertion | KeywordAssertion, Field(discriminator="type")]`
   - `LLMJudgeConfig(BaseModel)`：`rubric: str`、`model: str | None = None`、`dimension: str = "quality"`
   - `JudgeConfig(BaseModel)`：`assertions: list[Assertion] = Field(default_factory=list)`、`llm: LLMJudgeConfig | None = None`、`threshold: float = Field(default=0.8, ge=0.0, le=1.0)`
@@ -514,20 +514,20 @@ class Assertion(BaseModel):
 
 
 class JsonSchemaAssertion(Assertion):
-    type: AssertionType = AssertionType.JSON_SCHEMA
+    type: Literal[AssertionType.JSON_SCHEMA] = AssertionType.JSON_SCHEMA
     schema: dict[str, Any]
     dimension: str = "format"
 
 
 class RegexAssertion(Assertion):
-    type: AssertionType = AssertionType.REGEX
+    type: Literal[AssertionType.REGEX] = AssertionType.REGEX
     pattern: str
     must_match: bool = True
     dimension: str = "format"
 
 
 class NumericAssertion(Assertion):
-    type: AssertionType = AssertionType.NUMERIC
+    type: Literal[AssertionType.NUMERIC] = AssertionType.NUMERIC
     path: str = ""
     op: Literal["eq", "range", "precision"]
     expected: float | None = None
@@ -537,7 +537,7 @@ class NumericAssertion(Assertion):
 
 
 class KeywordAssertion(Assertion):
-    type: AssertionType = AssertionType.KEYWORD
+    type: Literal[AssertionType.KEYWORD] = AssertionType.KEYWORD
     keywords: list[str] = Field(default_factory=list)
     mode: Literal["include", "exclude"] = "include"
 
