@@ -44,6 +44,27 @@ def _case(case_id: str, a: int, b: int, expected: float) -> EvalCase:
     )
 
 
+def test_reproduction_consistency(fake_gateway_factory):
+    """复现一致性：同输入重放必须逐字段一致，支撑一键复跑"""
+    spec = _spec()
+    case = _case("c1", 3, 5, 8)
+
+    executions = []
+    judge_results = []
+    for _ in range(2):
+        gateway = fake_gateway_factory(_responder)  # 每次全新伪网关实例
+        execution = LocalReplayRunner(gateway).execute(spec, case, ModelConfig(model="fake"))
+        assert execution.error is None
+        executions.append(execution)
+        judge_results.append(CompositeJudge(RuleJudge()).judge(case, execution.actual_output))
+
+    assert executions[0].model_dump() == executions[1].model_dump()
+    assert judge_results[0].model_dump() == judge_results[1].model_dump()
+
+    reports = [aggregate("run-1", list(judge_results)) for _ in range(2)]
+    assert reports[0].model_dump() == reports[1].model_dump()
+
+
 def test_known_answer_end_to_end(fake_gateway_factory):
     gateway = fake_gateway_factory(_responder)
     runner = LocalReplayRunner(gateway)
