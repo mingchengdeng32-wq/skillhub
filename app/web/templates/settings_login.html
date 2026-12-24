@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}管理员登录 - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h1>系统设置</h1>
+<p class="hint">仅限评测管理员</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/settings/login">
+  <label>管理密码 <input type="password" name="password" required></label>
+  <button type="submit">登录</button>
+</form>
+{% endblock %}
