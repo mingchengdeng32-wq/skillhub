@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+
+{% block title %}跑评测 - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>发起评测</h2>
+
+{% if interrupted %}
+<!-- 启动恢复钩子标记的中断任务：黄色提示条提醒重跑 -->
+<div class="warn">⚠️ 检测到上次有评测任务被中断，请重新发起评测。</div>
+{% endif %}
+
+<div id="eval-panel">
+  <form>
+    <label>Skill 版本
+      <select name="skill_version_id">
+        {% for s in skills %}
+        <option value="{{ s['latest_version_id'] }}">
+          {{ s['name'] }} v{{ s['latest_version_no'] }}（共 {{ s['version_count'] }} 个版本）
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>数据集
+      <select name="dataset_id">
+        {% for d in datasets %}
+        <option value="{{ d['id'] }}">{{ d['name'] }}（{{ d['case_count'] }} 条用例）</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="button" hx-post="/eval/start" hx-target="#eval-panel" hx-swap="innerHTML">开始评测</button>
+  </form>
+</div>
+{% endblock %}

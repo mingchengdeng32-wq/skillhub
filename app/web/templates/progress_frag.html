@@ -1,0 +1,25 @@
+{# 进度/结果片段：由 POST /eval/start 的首轮响应或 GET /eval/progress 轮询渲染。
+   本片段不带任何 hx-* 属性：轮询由外层 #eval-progress div 驱动，
+   完成态片段换入后 innerHTML 不再含触发器，轮询自然停止。 #}
+{% if error %}
+<div class="bad">⚠️ {{ error }}</div>
+{% elif status == 'interrupted' %}
+<div class="warn">⚠️ 该次评测中断，请重新开始</div>
+{% elif status == 'completed' %}
+<div class="eval-summary">
+  <p>{{ summary.skill_label }} × {{ summary.dataset_name }} ｜ 完成于 {{ summary.finished_at }}</p>
+  <p>总分 {{ '%.4f'|format(summary.total_score) }}
+    ｜ 通过率 {{ '%.1f'|format(summary.pass_rate * 100) }}%（{{ summary.passed_cases }}/{{ summary.total_cases - summary.errored }}）
+    {% if summary.errored %}｜ <span class="warn">出错 {{ summary.errored }} 条（不计入分母）</span>{% endif %}</p>
+  <p>{% if summary.regression_ok is none %}首次评测，已设为基线
+    {% elif summary.regression_ok %}<span class="ok">✅ 回归通过（0 条回归）</span>
+    {% else %}<span class="bad">❌ 回归 {{ summary.regression_count }} 条</span>{% endif %}
+    ｜ 对照组增益 {{ '%+.4f'|format(summary.delta_total) }}</p>
+  <p><a href="/runs/{{ run_id }}">查看完整报告 →</a></p>
+</div>
+{% else %}
+<div>进度 {{ done }}/{{ total }}</div>
+<div class="progress-bar">
+  <div class="progress-bar-fill" style="width: {{ percent }}%"></div>
+</div>
+{% endif %}

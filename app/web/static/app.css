@@ -17,3 +17,17 @@
 .ok { color: #1a7f37; }
 .bad { color: #cf222e; }
 .warn { color: #9a6700; }
+
+/* 评测进度条（完成度内联 width 样式驱动） */
+.progress-bar {
+  width: 100%;
+  max-width: 480px;
+  height: 8px;
+  background: #e5e5e5;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: #1a7f37;
+}
