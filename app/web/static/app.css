@@ -1,0 +1,19 @@
+/* 极简导航条 + 状态色类名预留 */
+.topnav {
+  display: flex;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: #222;
+}
+.topnav a {
+  color: #eee;
+  text-decoration: none;
+}
+.topnav a:hover {
+  text-decoration: underline;
+}
+
+/* 状态三色类名预留 */
+.ok { color: #1a7f37; }
+.bad { color: #cf222e; }
+.warn { color: #9a6700; }

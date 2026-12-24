@@ -2,3 +2,10 @@ pydantic>=2.6
 PyYAML>=6.0
 jsonschema>=4.21
 pytest>=8.0
+
+fastapi
+uvicorn[standard]
+jinja2
+python-multipart
+itsdangerous
+httpx
