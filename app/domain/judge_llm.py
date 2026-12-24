@@ -1,6 +1,7 @@
 """LLM 裁判：规则盖不住的维度按 rubric 打分，输出强制 JSON"""
 import json
 import logging
+import math
 import re
 
 from app.domain.case import EvalCase
@@ -66,4 +67,7 @@ class LLMJudge:
             reason = str(data.get("reason", ""))
         except (KeyError, TypeError, ValueError) as e:
             raise JudgeError(f"judge output missing fields: {text[:100]!r}") from e
+        # json.loads 接受 NaN/Infinity；非有限分值必须拒绝，否则会污染下游聚合
+        if not math.isfinite(score):
+            raise JudgeError(f"non-finite score in judge output: {text[:100]!r}")
         return min(max(score, 0.0), 1.0), reason

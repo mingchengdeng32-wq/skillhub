@@ -99,6 +99,34 @@ def test_results_all_collected_no_short_circuit():
     assert not r.assertions[1].passed
 
 
+def test_invalid_json_schema_fails_assertion_not_case():
+    # 坏 schema 属于数据集标注错误：按单条断言失败处理，同 case 其余断言照常收集（不短路）
+    judge = RuleJudge()
+    case = _case(
+        JsonSchemaAssertion(schema={"type": "not-a-real-type"}),
+        KeywordAssertion(keywords=["ok"], mode="include"),
+    )
+    r = judge.judge(case, '{"ok": true}')
+    assert len(r.assertions) == 2
+    assert not r.assertions[0].passed
+    assert "schema" in r.assertions[0].detail.lower()
+    assert r.assertions[1].passed  # 不短路，其余断言照常执行
+
+
+def test_invalid_regex_fails_assertion_not_case():
+    # 坏正则属于数据集标注错误：按单条断言失败处理，同 case 其余断言照常收集（不短路）
+    judge = RuleJudge()
+    case = _case(
+        RegexAssertion(pattern="[unclosed"),
+        KeywordAssertion(keywords=["ok"], mode="include"),
+    )
+    r = judge.judge(case, "输出包含 ok")
+    assert len(r.assertions) == 2
+    assert not r.assertions[0].passed
+    assert "regex" in r.assertions[0].detail.lower()
+    assert r.assertions[1].passed  # 不短路，其余断言照常执行
+
+
 def test_empty_assertions_vacuous_pass():
     r = RuleJudge().judge(_case(), "anything")
     assert r.rules_passed and r.score == 1.0 and r.dimensions == {}

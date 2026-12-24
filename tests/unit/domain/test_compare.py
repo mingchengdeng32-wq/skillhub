@@ -77,6 +77,34 @@ def test_control_negative_uplift():
     assert delta.delta_total < 0
 
 
+def test_control_gates_errored_case():
+    # judge 出错的用例（passed=False 但 score=1.0）必须按 0 分门控，与 scorer.aggregate 同规则
+    errored = JudgeResult(
+        case_id="c1", passed=False, score=1.0, error="judge_error",
+        rules_passed=True, dimensions={"quality": False},
+    )
+    passed_case = JudgeResult(
+        case_id="c2", passed=True, score=0.5,
+        rules_passed=True, dimensions={"quality": True},
+    )
+    delta = compare_control([errored, passed_case], [])
+    # 门控后总分应为 (0.0 + 0.5) / 2 = 0.25，而非未门控的 (1.0 + 0.5) / 2 = 0.75
+    assert delta.skill_total == 0.25
+    # 维度 delta 与门控后的维度分保持一致
+    assert delta.dimension_deltas == {"quality": 0.25}
+
+
+def test_baseline_errored_case_not_improvement():
+    # 语义说明：分数降幅按两侧门控分比较。基线未过（门控 0.0），当前 judge 出错
+    # （passed=False，原始 score=1.0，门控后同为 0.0）：两侧门控分相同，无降幅、
+    # 无 passed 翻转，因此不记回归；passed False→False 也非改善（报告只记回归不记改善）。
+    baseline = [JudgeResult(case_id="c1", passed=False, score=0.0, rules_passed=False)]
+    current = [JudgeResult(case_id="c1", passed=False, score=1.0, error="judge_error", rules_passed=True)]
+    report = compare_baseline(current, baseline)
+    assert report.ok and report.regression_count == 0
+    assert not report.diffs[0].regression
+
+
 def test_baseline_improvement_is_not_regression():
     baseline = [_r("c1", False, 0.2)]
     current = [_r("c1", True, 0.9)]

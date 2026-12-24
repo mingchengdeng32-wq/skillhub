@@ -99,10 +99,24 @@ class RuleJudge:
                 expected=json.dumps(a.schema, ensure_ascii=False)[:100],
                 actual=actual[:100], detail=str(e)[:200],
             )
+        except jsonschema.SchemaError as e:
+            # 坏 schema 属于数据集标注错误，按单条断言失败处理，不中断整轮
+            return AssertionResult(
+                type=a.type.value, passed=False,
+                expected=json.dumps(a.schema, ensure_ascii=False)[:100],
+                detail=f"schema error: {e}"[:200],
+            )
         return AssertionResult(type=a.type.value, passed=True)
 
     def _check_regex(self, a: RegexAssertion, actual: str) -> AssertionResult:
-        matched = re.search(a.pattern, actual) is not None
+        try:
+            matched = re.search(a.pattern, actual) is not None
+        except re.error as e:
+            # 坏正则属于数据集标注错误，按单条断言失败处理，不中断整轮
+            return AssertionResult(
+                type=a.type.value, passed=False,
+                expected=a.pattern, detail=f"invalid regex: {e}"[:200],
+            )
         passed = matched if a.must_match else not matched
         return AssertionResult(
             type=a.type.value, passed=passed, expected=a.pattern, actual=actual[:100]
@@ -191,6 +205,8 @@ class CompositeJudge:
             result.passed = False
             result.error = "judge_error"
             result.llm_reason = str(e)
+            # LLM 维度显式标记失败：否则全 True 维度与 passed=False 矛盾，误导 Phase 2 归因
+            result.dimensions[llm_cfg.dimension] = False
             return result
         result.llm_score = score
         result.llm_reason = reason

@@ -58,6 +58,19 @@ def test_llm_error_marked_not_silent(fake_gateway_factory):
     assert "timeout" in (r.llm_reason or "")
 
 
+def test_llm_error_marks_llm_dimension_failed(fake_gateway_factory):
+    # LLM 裁判异常时其维度必须显式标记失败，否则全 True 维度会误导 Phase 2 归因
+    def boom(messages, config):
+        from app.domain.errors import GatewayError
+        raise GatewayError("timeout")
+
+    gw = fake_gateway_factory(boom)
+    judge = CompositeJudge(RuleJudge(), LLMJudge(gw, ModelConfig(model="m")))
+    r = judge.judge(_case(8), "8")
+    assert not r.passed and r.error == "judge_error"
+    assert r.dimensions["quality"] is False
+
+
 def test_no_llm_config_rules_only(fake_gateway_factory):
     gw = fake_gateway_factory(lambda m, c: "unused")
     judge = CompositeJudge(RuleJudge(), LLMJudge(gw, ModelConfig(model="m")))

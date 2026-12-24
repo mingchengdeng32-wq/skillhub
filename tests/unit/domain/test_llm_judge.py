@@ -41,6 +41,13 @@ def test_unparseable_output_raises(fake_gateway_factory):
         LLMJudge(gw, ModelConfig(model="m")).judge(_case(), "实际")
 
 
+def test_non_finite_score_raises(fake_gateway_factory):
+    # json.loads 接受 NaN 字面量；非有限分值必须显式拒绝，避免污染下游聚合
+    gw = fake_gateway_factory(lambda m, c: '{"score": NaN, "reason": "x"}')
+    with pytest.raises(JudgeError, match="non-finite"):
+        LLMJudge(gw, ModelConfig(model="m")).judge(_case(), "实际")
+
+
 def test_missing_score_field_raises(fake_gateway_factory):
     gw = fake_gateway_factory(lambda m, c: '{"reason": "只有理由"}')
     with pytest.raises(JudgeError, match="missing fields"):

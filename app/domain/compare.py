@@ -38,7 +38,10 @@ def compare_baseline(
         b = base_by_id.get(r.case_id)
         if b is None:
             continue
-        regression = (b.passed and not r.passed) or (b.score - r.score > score_drop_threshold)
+        # 分数降幅同样按两侧门控分比较：失败侧原始 score（如 judge 出错的 1.0）不参与降幅计算
+        base_gated = b.score if b.passed else 0.0
+        curr_gated = r.score if r.passed else 0.0
+        regression = (b.passed and not r.passed) or (base_gated - curr_gated > score_drop_threshold)
         diffs.append(
             CaseDiff(
                 case_id=r.case_id,
@@ -72,7 +75,8 @@ def compare_control(skill: list[JudgeResult], control: list[JudgeResult]) -> ABD
         if not results:
             return 0.0, 0.0
         n = len(results)
-        total = sum(r.score for r in results) / n
+        # 总分同样按 passed 门控：失败用例计 0 分，与维度聚合、scorer.aggregate 一致
+        total = sum(r.score if r.passed else 0.0 for r in results) / n
         rate = sum(1 for r in results if r.passed) / n
         return round(total, 4), round(rate, 4)
 
