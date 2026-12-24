@@ -1,7 +1,7 @@
 """对比：版本回归（vs 基线 run）与 A/B 对照（vs 裸模型组）"""
 import logging
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.domain.judge import JudgeResult
 
@@ -21,6 +21,7 @@ class RegressionReport(BaseModel):
     diffs: list[CaseDiff]
     regression_count: int
     ok: bool
+    skipped_cases: int = 0
 
 
 def compare_baseline(
@@ -30,6 +31,8 @@ def compare_baseline(
 ) -> RegressionReport:
     """逐用例对比基线：passed 翻转（基线过现挂）或分数降幅超阈值记回归"""
     base_by_id = {r.case_id: r for r in baseline}
+    # 基线有而当前缺失的用例不参与对比，仅计数保证可见性
+    skipped = len(set(base_by_id) - {r.case_id for r in current})
     diffs: list[CaseDiff] = []
     for r in current:
         b = base_by_id.get(r.case_id)
@@ -47,7 +50,7 @@ def compare_baseline(
             )
         )
     count = sum(1 for d in diffs if d.regression)
-    return RegressionReport(diffs=diffs, regression_count=count, ok=count == 0)
+    return RegressionReport(diffs=diffs, regression_count=count, ok=count == 0, skipped_cases=skipped)
 
 
 class ABDelta(BaseModel):
@@ -57,6 +60,9 @@ class ABDelta(BaseModel):
     skill_pass_rate: float
     control_pass_rate: float
     delta_pass_rate: float
+    # 逐维度 delta：skill 维度分 − control 维度分，正数表示 skill 更优；
+    # 维度分取两侧并集，缺失一侧按 0.0 计
+    dimension_deltas: dict[str, float] = Field(default_factory=dict)
 
 
 def compare_control(skill: list[JudgeResult], control: list[JudgeResult]) -> ABDelta:
@@ -72,6 +78,21 @@ def compare_control(skill: list[JudgeResult], control: list[JudgeResult]) -> ABD
 
     skill_total, skill_rate = stats(skill)
     control_total, control_rate = stats(control)
+
+    # 维度分按 passed 门控均值聚合（与 scorer.aggregate 同一规则：失败用例计 0 分）
+    def dim_scores(results: list[JudgeResult]) -> dict[str, float]:
+        groups: dict[str, list[float]] = {}
+        for r in results:
+            for dim in r.dimensions:
+                groups.setdefault(dim, []).append(r.score if r.passed else 0.0)
+        return {dim: round(sum(v) / len(v), 4) for dim, v in groups.items()}
+
+    skill_dims = dim_scores(skill)
+    control_dims = dim_scores(control)
+    dimension_deltas = {
+        dim: round(skill_dims.get(dim, 0.0) - control_dims.get(dim, 0.0), 4)
+        for dim in sorted(set(skill_dims) | set(control_dims))
+    }
     return ABDelta(
         skill_total=skill_total,
         control_total=control_total,
@@ -79,4 +100,5 @@ def compare_control(skill: list[JudgeResult], control: list[JudgeResult]) -> ABD
         skill_pass_rate=skill_rate,
         control_pass_rate=control_rate,
         delta_pass_rate=round(skill_rate - control_rate, 4),
+        dimension_deltas=dimension_deltas,
     )
