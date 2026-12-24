@@ -85,3 +85,17 @@ def test_spec_validation_wrapped_as_import_error():
     with pytest.raises(SkillImportError) as ei:
         WorkbuddyImporter().parse(raw)
     assert ei.value.field_errors[0].field == "spec"
+
+
+def test_scalar_config_reports_field_error():
+    # config 非 mapping 时必须报字段级错误而非 AttributeError
+    with pytest.raises(SkillImportError) as ei:
+        WorkbuddyImporter().parse(b"name: x\ntype: prompt\nconfig: hello")
+    assert any(fe.field == "config" for fe in ei.value.field_errors)
+
+
+def test_scalar_model_reports_field_error():
+    # config.model 非 mapping 时必须报字段级错误而非 AttributeError
+    with pytest.raises(SkillImportError) as ei:
+        WorkbuddyImporter().parse(b"name: x\ntype: prompt\nconfig:\n  prompt: hi\n  model: qwen-max")
+    assert any(fe.field == "config.model" for fe in ei.value.field_errors)

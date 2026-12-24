@@ -41,6 +41,9 @@ class WorkbuddyImporter:
 
         skill_type = self._map_type(data.get("type", "prompt"), errors)
         config = data.get("config") or {}
+        if not isinstance(config, dict):
+            errors.append(FieldError("config", "must be a mapping", str(config)))
+            config = {}  # 占位；errors 非空最终会抛 SkillImportError
 
         prompt_template: str | None = None
         workflow_def: dict[str, Any] | None = None
@@ -124,7 +127,10 @@ class WorkbuddyImporter:
                 errors.append(FieldError(f"config.variables[{i}]", str(e), str(item)))
         return variables
 
-    def _map_model(self, raw: dict[str, Any], errors: list[FieldError]) -> ModelConfig:
+    def _map_model(self, raw: Any, errors: list[FieldError]) -> ModelConfig:
+        if not isinstance(raw, dict):
+            errors.append(FieldError("config.model", "must be a mapping", str(raw)))
+            return ModelConfig(model="unknown")
         try:
             return ModelConfig(
                 model=str(raw.get("model", "unknown")),
