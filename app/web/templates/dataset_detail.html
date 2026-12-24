@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}数据集详情 - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>{{ dataset["name"] }}</h2>
+{% if dataset["description"] %}<p>{{ dataset["description"] }}</p>{% endif %}
+<p>创建时间：{{ dataset["created_at"] }}</p>
+
+{% if request.query_params.get("import_error") %}
+<p class="error">导入错误：{{ request.query_params.get("import_error") }}</p>
+{% endif %}
+{% if request.query_params.get("added") is not none %}
+<p>本次导入：新增 {{ request.query_params.get("added") }} 条，更新 {{ request.query_params.get("updated") }} 条</p>
+{% endif %}
+
+<h3>用例（{{ cases|length }} 条）</h3>
+<table>
+  <thead><tr><th>编号</th><th>输入摘要</th><th>断言数</th><th>LLM 裁判</th><th>操作</th></tr></thead>
+  <tbody>
+    {% for c in cases %}
+    <tr>
+      <td>{{ c.case_no }}</td>
+      <td>{{ c.summary }}</td>
+      <td>{{ c.assertion_count }}</td>
+      <td>{{ "有" if c.has_llm else "无" }}</td>
+      <td>
+        <a href="/datasets/{{ dataset["id"] }}/cases/{{ c.pk }}/edit">编辑</a>
+        <form method="post" action="/datasets/{{ dataset["id"] }}/cases/{{ c.pk }}/delete"
+              style="display:inline" onsubmit="return confirm('确认删除该用例？')">
+          <button type="submit">删除</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+<p><a href="/datasets/{{ dataset["id"] }}/cases/new">添加用例</a></p>
+
+<h3>YAML 导入 / 导出</h3>
+<form method="post" action="/datasets/{{ dataset["id"] }}/import" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml" required>
+  <button type="submit">导入 YAML（同编号覆盖）</button>
+</form>
+<p><a href="/datasets/{{ dataset["id"] }}/export.yaml">导出 YAML（下载）</a></p>
+
+<p><a href="/datasets">返回数据集列表</a></p>
+{% endblock %}
