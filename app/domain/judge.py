@@ -16,6 +16,7 @@ from app.domain.case import (
     RegexAssertion,
 )
 from app.domain.errors import JudgeError
+from app.domain.judge_llm import LLMJudge  # noqa: E402  （文件尾部 CompositeJudge 使用）
 
 logger = logging.getLogger(__name__)
 
@@ -168,3 +169,32 @@ class RuleJudge:
             expected=f"exclude {a.keywords}", actual=actual[:100],
             detail=f"found: {hit}" if hit else "",
         )
+
+
+class CompositeJudge:
+    """组合裁判：规则全过才调 LLM 裁判（短路）；异常显式标注不静默"""
+
+    def __init__(self, rule_judge: RuleJudge, llm_judge: "LLMJudge | None" = None) -> None:
+        self._rule_judge = rule_judge
+        self._llm_judge = llm_judge
+
+    def judge(self, case: EvalCase, actual_output: str) -> JudgeResult:
+        result = self._rule_judge.judge(case, actual_output)
+        llm_cfg = case.judge_config.llm
+        if not (result.rules_passed and self._llm_judge and llm_cfg):
+            return result
+        try:
+            assert self._llm_judge is not None
+            score, reason = self._llm_judge.judge(case, actual_output)
+        except JudgeError as e:
+            logger.warning("llm judge failed for case %s: %s", case.id, e)
+            result.passed = False
+            result.error = "judge_error"
+            result.llm_reason = str(e)
+            return result
+        result.llm_score = score
+        result.llm_reason = reason
+        result.passed = score >= case.judge_config.threshold
+        result.score = score
+        result.dimensions[llm_cfg.dimension] = result.passed
+        return result
