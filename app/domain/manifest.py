@@ -4,7 +4,7 @@ import io
 import json
 import logging
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from app.domain.case import EvalCase
 from app.domain.errors import ManifestError
@@ -46,9 +46,30 @@ def parse_result_file(
         raise ManifestError(
             f"run_id mismatch: expected {expected_run_id!r}, got {bad_run[0].get('run_id')!r}"
         )
-    results = [ExternalResult(case_id=r["case_id"], actual_output=r["actual_output"]) for r in rows]
+    results: list[ExternalResult] = []
+    for row_no, r in enumerate(rows, start=2):
+        # 截断行（缺 actual_output 值）会使 pydantic 校验失败，统一转为 ManifestError
+        try:
+            results.append(ExternalResult(case_id=r["case_id"], actual_output=r["actual_output"]))
+        except ValidationError as exc:
+            raise ManifestError(
+                f"invalid result row {row_no} (case_id={r.get('case_id')!r}): {exc}"
+            ) from exc
+    # 同一 case_id 重复出现 → 拒绝，防止计分重复计数
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for result in results:
+        if result.case_id in seen:
+            duplicates.append(result.case_id)
+        seen.add(result.case_id)
+    if duplicates:
+        raise ManifestError(f"duplicate case_ids: {duplicates[:5]}")
     if known_case_ids is not None:
         unknown = [r.case_id for r in results if r.case_id not in known_case_ids]
         if unknown:
             raise ManifestError(f"unknown case_ids: {unknown[:5]}")
+        # 清单内的用例必须全部回传，缺失即失败
+        missing = sorted(known_case_ids - {r.case_id for r in results})
+        if missing:
+            raise ManifestError(f"missing case_ids: {missing[:5]}")
     return results

@@ -48,3 +48,24 @@ def test_parse_rejects_missing_columns():
 def test_parse_rejects_empty_file():
     with pytest.raises(ManifestError, match="empty"):
         parse_result_file("", "run-1")
+
+
+def test_missing_case_detected():
+    # 清单有 2 条用例，结果文件只回传 1 条 → 报缺失
+    content = "run_id,case_id,actual_output\nrun-1,c1,结果一\n"
+    with pytest.raises(ManifestError, match="missing"):
+        parse_result_file(content, "run-1", {"c1", "c2"})
+
+
+def test_duplicate_case_detected():
+    # 同一 case_id 出现两次 → 拒绝（防止计分重复计数）
+    content = "run_id,case_id,actual_output\nrun-1,c1,结果一\nrun-1,c1,结果二\n"
+    with pytest.raises(ManifestError, match="duplicate"):
+        parse_result_file(content, "run-1", {"c1"})
+
+
+def test_truncated_row_manifest_error():
+    # 数据行缺 actual_output 列值 → 抛 ManifestError 而非 ValidationError
+    content = "run_id,case_id,actual_output\nrun-1,c1\n"
+    with pytest.raises(ManifestError):
+        parse_result_file(content, "run-1", {"c1"})
