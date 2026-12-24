@@ -1,4 +1,9 @@
-"""聚合评分：总分、通过率、维度分（各保留 4 位小数）"""
+"""聚合评分：总分、通过率、维度分（各保留 4 位小数）
+
+聚合按 passed 门控，失败用例（含裁判出错）计 0 分但保留在分母中：
+JudgeResult 在裁判出错路径上 passed=False 而 score 仍为 1.0，
+若直接取 score 均值会把失败用例算成满分。
+"""
 import logging
 
 from pydantic import BaseModel
@@ -33,12 +38,12 @@ def aggregate(
         raise ScorerError("no results to aggregate")
     total = len(results)
     passed = sum(1 for r in results if r.passed)
-    total_score = sum(r.score for r in results) / total
+    total_score = sum(r.score if r.passed else 0.0 for r in results) / total
 
     dim_groups: dict[str, list[float]] = {}
     for r in results:
         for dim in r.dimensions:
-            dim_groups.setdefault(dim, []).append(r.score)
+            dim_groups.setdefault(dim, []).append(r.score if r.passed else 0.0)
     dim_scores = [
         DimensionScore(
             name=dim,
