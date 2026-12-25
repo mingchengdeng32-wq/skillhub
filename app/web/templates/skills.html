@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Skill 库 - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>Skill 库</h2>
+
+<form method="post" action="/skills/upload" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml,.json" required>
+  <button type="submit">上传导入</button>
+</form>
+
+{% if skills %}
+<table>
+  <thead>
+    <tr><th>名称</th><th>最新版本</th><th>版本数</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for s in skills %}
+    <tr>
+      <td>{{ s["name"] }}</td>
+      <td>v{{ s["latest_version_no"] or "-" }}</td>
+      <td>{{ s["version_count"] }}</td>
+      <td>
+        {% if s["latest_version_id"] %}
+        <a href="/skills/{{ s["latest_version_id"] | string }}">查看</a>
+        {% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>还没有 skill，请先上传一个 workbuddy 导出文件。</p>
+{% endif %}
+{% endblock %}

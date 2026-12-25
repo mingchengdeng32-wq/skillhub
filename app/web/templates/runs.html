@@ -1,0 +1,29 @@
+{# 报告中心列表页：每次评测一行，结论标签按状态/回归结果着色 #}
+{% extends "base.html" %}
+{% block content %}
+<h1>报告中心</h1>
+{% if not runs %}
+<p>还没有评测记录，去<a href="/">跑评测页</a>开始第一次。</p>
+{% else %}
+<table class="data-table">
+  <thead>
+    <tr>
+      <th>完成时间</th><th>Skill</th><th>数据集</th><th>总分</th><th>通过率</th><th>结论</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in runs %}
+    <tr>
+      <td>{{ r.finished_at }}</td>
+      <td>{{ r.skill_label }}</td>
+      <td>{{ r.dataset_name }}</td>
+      <td>{% if r.total_score is not none %}{{ '%.4f'|format(r.total_score) }}{% else %}-{% endif %}</td>
+      <td>{% if r.pass_rate is not none %}{{ '%.1f'|format(r.pass_rate * 100) }}%{% else %}-{% endif %}</td>
+      <td>{% if r.label_css %}<span class="{{ r.label_css }}">{{ r.label }}</span>{% else %}{{ r.label }}{% endif %}</td>
+      <td><a href="/runs/{{ r.run_id }}">查看 →</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}{% if pk is none %}添加用例{% else %}编辑用例{% endif %} - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>{% if pk is none %}添加用例{% else %}编辑用例{% endif %} · {{ dataset["name"] }}</h2>
+
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+<form method="post"
+      action="{% if pk is none %}/datasets/{{ dataset["id"] }}/cases/new{% else %}/datasets/{{ dataset["id"] }}/cases/{{ pk }}/edit{% endif %}">
+  {% if from_annotation is not none %}
+  <input type="hidden" name="from_annotation" value="{{ from_annotation }}">
+  {% endif %}
+  <label>用例编号 <input name="case_no" value="{{ values.case_no }}" required></label><br>
+  <label>输入文本 <textarea name="input_text" required>{{ values.input_text }}</textarea></label><br>
+  <label>变量 context（单行 JSON，留空即 {{ "{}" }}）
+    <input name="context" value="{{ values.context }}">
+  </label><br>
+  <label>期望输出 <textarea name="expected_output">{{ values.expected_output }}</textarea></label><br>
+
+  <h3>断言（留空类型即忽略该行）</h3>
+  {% for slot in values.slots %}
+  <fieldset class="assertion-slot">
+    <legend>断言 {{ loop.index }}</legend>
+    <select name="assert_type_{{ loop.index0 }}">
+      <option value="" {% if slot.assert_type == "" %}selected{% endif %}>（不使用）</option>
+      <option value="keyword_include" {% if slot.assert_type == "keyword_include" %}selected{% endif %}>含词</option>
+      <option value="keyword_exclude" {% if slot.assert_type == "keyword_exclude" %}selected{% endif %}>禁词</option>
+      <option value="regex" {% if slot.assert_type == "regex" %}selected{% endif %}>正则</option>
+      <option value="numeric" {% if slot.assert_type == "numeric" %}selected{% endif %}>数字</option>
+    </select>
+    <label>词表（逗号分隔）<input name="keywords_{{ loop.index0 }}" value="{{ slot.keywords }}"></label>
+    <label>正则 pattern <input name="pattern_{{ loop.index0 }}" value="{{ slot.pattern }}"></label>
+    <label><input type="checkbox" name="must_match_{{ loop.index0 }}"
+                  {% if slot.must_match %}checked{% endif %}> 必须匹配</label>
+    <label>数字 op
+      <select name="numeric_op_{{ loop.index0 }}">
+        <option value="eq" {% if slot.numeric_op == "eq" %}selected{% endif %}>eq</option>
+        <option value="range" {% if slot.numeric_op == "range" %}selected{% endif %}>range</option>
+        <option value="precision" {% if slot.numeric_op == "precision" %}selected{% endif %}>precision</option>
+      </select>
+    </label>
+    <label>expected <input name="expected_{{ loop.index0 }}" value="{{ slot.expected }}"></label>
+    <label>min <input name="min_value_{{ loop.index0 }}" value="{{ slot.min_value }}"></label>
+    <label>max <input name="max_value_{{ loop.index0 }}" value="{{ slot.max_value }}"></label>
+    <label>precision <input name="precision_{{ loop.index0 }}" value="{{ slot.precision }}"></label>
+  </fieldset>
+  {% endfor %}
+
+  <h3>裁判参数</h3>
+  <label>阈值（0~1）<input name="threshold" value="{{ values.threshold }}"></label><br>
+  <label>LLM rubric（可选）<textarea name="rubric">{{ values.rubric }}</textarea></label><br>
+
+  <button type="submit">保存</button>
+</form>
+<p><a href="/datasets/{{ dataset["id"] }}">返回详情</a></p>
+{% endblock %}

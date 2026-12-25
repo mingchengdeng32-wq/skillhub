@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}SkillHub 评测平台{% endblock %}</title>
+  <script src="/static/htmx.min.js"></script>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <nav class="topnav">
+    <a href="/">跑评测</a>
+    <a href="/runs">报告中心</a>
+    <a href="/datasets">数据集</a>
+    <a href="/skills">Skill 库</a>
+    <a href="/compare">对比分析</a>
+    <a href="/settings">系统设置</a>
+  </nav>
+  <main>
+    {% block content %}{{ body|default('') }}{% endblock %}
+  </main>
+</body>
+</html>

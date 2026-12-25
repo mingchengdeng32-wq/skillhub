@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Skill 详情 - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>{{ version["skill_type"] }} Skill · v{{ version["version_no"] }}</h2>
+<p>导入时间：{{ version["created_at"] }}</p>
+
+{% if changes is not none %}
+<h3>与 v{{ other_no }} 的字段级差异</h3>
+<table>
+  <thead><tr><th>字段</th><th>旧值</th><th>新值</th></tr></thead>
+  <tbody>
+    {% for c in changes %}
+    <tr><td>{{ c.field }}</td><td>{{ c.old }}</td><td>{{ c.new }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<a href="/skills/{{ current_id }}">返回版本详情</a>
+{% else %}
+{% if spec %}
+<h3>{{ spec.name }}</h3>
+<p>模型：{{ spec.model_defaults.model }}，temperature={{ spec.model_defaults.temperature }}，
+   max_tokens={{ spec.model_defaults.max_tokens }}</p>
+
+{% if spec.skill_type == "prompt" %}
+<p>Prompt 全文：</p>
+<pre>{{ spec.prompt_template }}</pre>
+{% else %}
+<p>Workflow 摘要：</p>
+<pre>{{ spec.workflow_def | tojson(indent=2) }}</pre>
+{% endif %}
+
+{% if spec.variables %}
+<table>
+  <thead><tr><th>变量名</th><th>类型</th><th>必填</th><th>默认值</th><th>说明</th></tr></thead>
+  <tbody>
+    {% for v in spec.variables %}
+    <tr>
+      <td>{{ v.name }}</td><td>{{ v.vtype.value }}</td>
+      <td>{{ "是" if v.required else "否" }}</td>
+      <td>{{ v.default if v.default is not none else "" }}</td>
+      <td>{{ v.description }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endif %}
+
+<h3>版本</h3>
+<ul>
+  {% for v in versions %}
+  <li>
+    <a href="/skills/{{ v["id"] | string }}">v{{ v["version_no"] }}</a>
+    {% if v["id"] != current_id %}
+    <a href="/skills/diff?a={{ current_id }}&b={{ v["id"] | string }}">与当前版本对比</a>
+    {% endif %}
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

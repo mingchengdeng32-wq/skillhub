@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}上传 Skill - SkillHub 评测平台{% endblock %}
+{% block content %}
+<h2>上传 Skill</h2>
+<p>文件：{{ filename }}</p>
+
+{% if expired %}
+<p style="color:red">{{ expired }}</p>
+<form method="post" action="/skills/upload" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml,.json" required>
+  <button type="submit">重新上传</button>
+</form>
+{% elif preview and preview.errors %}
+<ul style="color:red">
+  {% for e in preview.errors %}
+  <li>{{ e }}</li>
+  {% endfor %}
+</ul>
+<form method="post" action="/skills/upload" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml,.json" required>
+  <button type="submit">重新上传</button>
+</form>
+{% elif preview %}
+<p>名称：{{ preview.name }}</p>
+<p>类型：{{ preview.skill_type }}</p>
+<table>
+  <thead><tr><th>变量名</th></tr></thead>
+  <tbody>
+    {% for v in preview.variables %}
+    <tr><td>{{ v }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+<p>Prompt 预览（前 300 字）：</p>
+<pre>{{ preview.prompt_excerpt }}</pre>
+<form method="post" action="/skills/confirm">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button type="submit">确认导入</button>
+</form>
+{% else %}
+<form method="post" action="/skills/upload" enctype="multipart/form-data">
+  <input type="file" name="file" accept=".yaml,.yml,.json" required>
+  <button type="submit">上传</button>
+</form>
+{% endif %}
+{% endblock %}

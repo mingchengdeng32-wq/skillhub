@@ -1,0 +1,46 @@
+/* æç®€å¯¼èˆªæ¡ + çŠ¶æ€è‰²ç±»åé¢„ç•™ */
+.topnav {
+  display: flex;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: #222;
+}
+.topnav a {
+  color: #eee;
+  text-decoration: none;
+}
+.topnav a:hover {
+  text-decoration: underline;
+}
+
+/* çŠ¶æ€ä¸‰è‰²ç±»åé¢„ç•™ */
+.ok { color: #1a7f37; }
+.bad { color: #cf222e; }
+.warn { color: #9a6700; }
+
+/* è¯„æµ‹è¿›åº¦æ¡ï¼ˆå®Œæˆåº¦å†…è” width æ ·å¼é©±åŠ¨ï¼‰ */
+.progress-bar {
+  width: 100%;
+  max-width: 480px;
+  height: 8px;
+  background: #e5e5e5;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-bar-fill {
+  height: 100%;
+  background: #1a7f37;
+}
+
+/* ·´À¡½Ç±ê£º´ı´¦Àí¼ÆÊı£¨.warn ±äÌåÎª×ª engineer ÌõÄ¿£© */
+.annotation-badge {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 0.6rem;
+  background: #ddf4ff;
+  font-size: 0.85em;
+}
+.annotation-badge.warn { background: #fff8c5; }
+
+/* »Ò»Õ±ê£ºÖĞ¶Ï run µÄÎ´²ÃÅĞÓÃÀı£¨Î´Ö´ĞĞ£©£¬Çø±ğÓÚÊ§°ÜµÄºì»Õ±ê */
+.muted { color: #6e7781; }
